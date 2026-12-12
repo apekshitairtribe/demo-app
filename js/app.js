@@ -97,6 +97,12 @@ async function route() {
   window.scrollTo(0, 0);
   if (parts[0] === "new") return CreateTrip();
   if (parts[0] === "trip" && parts[1]) {
+    // Shared links sometimes arrive with extra words stuck on the end
+    // ("…965e Split expenses for Goa"). Keep only the trip code.
+    const code = (decodeURIComponent(parts[1]).match(/^[a-z0-9]+/) || [""])[0];
+    if (code !== parts[1]) return location.replace("#/" + ["trip", code, ...parts.slice(2)].join("/"));
+    // First visit to this trip on this phone: ask who you are before anything else.
+    if (!DB.getMe(code)) return WhoAreYou(code);
     if (parts[2] === "add") return ExpenseForm(parts[1], null);
     if (parts[2] === "expense" && parts[3]) return ExpenseForm(parts[1], parts[3]);
     if (parts[2] === "settle") return SettleUp(parts[1]);
@@ -222,6 +228,50 @@ function CreateTrip() {
   drawPeople();
 }
 
+// ---------- Who are you? (first visit to a trip on this phone) ----------
+
+async function WhoAreYou(id) {
+  const trip = await DB.getTrip(id);
+  if (!trip) return NotFound();
+  const meta = [trip.dates, plural(trip.people.length, "friend"), plural(trip.expenses.length, "bill")].filter(Boolean).join(" · ");
+  app.innerHTML = `<div class="screen">
+      ${topbar(iconLink(ICON.back, "#/", "Your trips"), "Split with friends")}
+      <h1 class="display">${esc(trip.name)}</h1>
+      <p class="meta sub">${esc(meta)}</p>
+      <hr class="tear">
+      <div class="section-head"><span class="label">Who are you?</span></div>
+      <p class="body">Tap your name so the app can show what you owe and what you're owed.</p>
+      <div class="chips" style="margin-top:16px">
+        ${trip.people.map((p) => `<button class="chip" data-me="${p.id}">${esc(p.name)}</button>`).join("")}
+      </div>
+      <hr class="tear">
+      <div class="section-head"><span class="label">Not on the list?</span></div>
+      <form class="add-row" id="me-form">
+        <input id="me-name" class="input" placeholder="Your name" maxlength="24" autocomplete="off" aria-label="Your name">
+        <button class="add-btn" aria-label="Add me to the trip">${ICON.plus}</button>
+      </form>
+      <p class="error" id="err"></p>
+    </div>`;
+
+  app.querySelectorAll("[data-me]").forEach((btn) => {
+    btn.onclick = () => {
+      DB.setMe(trip.id, btn.dataset.me);
+      route();
+    };
+  });
+  document.getElementById("me-form").onsubmit = async (e) => {
+    e.preventDefault();
+    const name = document.getElementById("me-name").value.trim();
+    const problem = checkName(name, trip.people.map((p) => p.name));
+    if (problem) return (document.getElementById("err").textContent = problem.replace("already on the trip", "already on the trip. Tap your name above"));
+    const person = { id: uid(6), name };
+    await DB.addPerson(trip.id, person);
+    DB.setMe(trip.id, person.id);
+    toast(`Welcome, ${name}`);
+    route();
+  };
+}
+
 // ---------- Trip not found ----------
 
 function NotFound() {
@@ -247,10 +297,9 @@ async function TripHome(id) {
   const hasBills = trip.expenses.length > 0;
   const meta = [trip.dates, plural(trip.people.length, "friend"), plural(trip.expenses.length, "bill")].filter(Boolean).join(" · ");
 
-  const whoAreYou = me
-    ? ""
-    : `<div class="section-head"><span class="label">Which one are you?</span></div>
-       <div class="chips">${trip.people.map((p) => `<button class="chip" data-me="${p.id}">${esc(p.name)}</button>`).join("")}</div>`;
+  const youLine = me
+    ? `<p class="meta">You're ${esc(personName(trip, me))} · <button class="link" id="switch-me">Switch</button></p>`
+    : "";
 
   const friends = `
     <div class="avatars">
@@ -333,7 +382,7 @@ async function TripHome(id) {
       ${topbar(iconLink(ICON.back, "#/", "Your trips"), "Split with friends", `<button class="icon-btn" id="share" aria-label="Share trip link">${ICON.share}</button>`)}
       <h1 class="display">${esc(trip.name)}</h1>
       <p class="meta sub">${esc(meta)}</p>
-      ${whoAreYou ? `<hr class="tear">${whoAreYou}` : ""}
+      ${youLine}
       <hr class="tear">
       ${body}
     </div>
@@ -344,12 +393,8 @@ async function TripHome(id) {
   const invite = document.getElementById("invite");
   if (invite) invite.onclick = () => shareTrip(trip);
 
-  app.querySelectorAll("[data-me]").forEach((btn) => {
-    btn.onclick = () => {
-      DB.setMe(trip.id, btn.dataset.me);
-      TripHome(id);
-    };
-  });
+  const switchMe = document.getElementById("switch-me");
+  if (switchMe) switchMe.onclick = () => WhoAreYou(id);
 
   const form = document.getElementById("f-form");
   const input = document.getElementById("f-name");
