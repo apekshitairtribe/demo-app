@@ -76,6 +76,11 @@ function shareTrip(trip) {
   }
 }
 
+// If loading or saving fails (no internet, store problem), say so plainly.
+window.addEventListener("unhandledrejection", (e) => {
+  toast(e.reason && e.reason.message ? e.reason.message : "Something went wrong. Please try again.");
+});
+
 // Any element with data-go="#/..." moves to that screen.
 app.addEventListener("click", (e) => {
   const el = e.target.closest("[data-go]");
@@ -102,7 +107,7 @@ async function route() {
 window.addEventListener("hashchange", route);
 route();
 
-// ---------- Home: trips saved on this phone ----------
+// ---------- Home: trips this phone has opened ----------
 
 async function Home() {
   const trips = await DB.listTrips();
@@ -123,7 +128,7 @@ async function Home() {
   app.innerHTML = `<div class="screen has-bar">
       ${topbar("<span></span>", "Split with friends")}
       <h1 class="display">Your trips</h1>
-      <p class="meta sub">Saved on this phone</p>
+      <p class="meta sub">Trips opened on this phone</p>
       <hr class="tear">
       ${trips.length ? rows : empty}
     </div>
@@ -201,7 +206,7 @@ function CreateTrip() {
     if (!name) return (err.textContent = "Add a trip name");
     if (draft.people.length < 2) return (err.textContent = "Add yourself and at least one friend");
     const trip = {
-      id: uid(10),
+      id: uid(22), // long random code: the link can't be guessed
       name,
       dates: document.getElementById("t-dates").value.trim(),
       createdAt: new Date().toISOString(),
@@ -209,7 +214,7 @@ function CreateTrip() {
       expenses: [],
       payments: [],
     };
-    await DB.saveTrip(trip);
+    await DB.createTrip(trip);
     DB.setMe(trip.id, trip.people[0].id);
     location.replace("#/trip/" + trip.id);
   });
@@ -224,7 +229,7 @@ function NotFound() {
       ${topbar(iconLink(ICON.back, "#/", "Back"), "Split with friends")}
       <h1 class="display">Trip not found</h1>
       <hr class="tear">
-      <p class="body">This trip isn't saved on this phone. For now, trips only live on the phone that created them. Sharing between phones comes next.</p>
+      <p class="body">We couldn't find this trip. Check the link is complete, or ask the friend who shared it to send it again.</p>
     </div>
     ${bar(`<button class="btn-primary" data-go="#/">Go to your trips</button>`)}`;
 }
@@ -357,8 +362,7 @@ async function TripHome(id) {
     const name = input.value.trim();
     const problem = checkName(name, trip.people.map((p) => p.name));
     if (problem) return (document.getElementById("err").textContent = problem);
-    trip.people.push({ id: uid(6), name });
-    await DB.saveTrip(trip);
+    await DB.addPerson(id, { id: uid(6), name });
     keepAddOpen = true;
     await TripHome(id);
     keepAddOpen = false;
@@ -466,14 +470,10 @@ async function ExpenseForm(id, eid) {
     if (!form.split.size) return (err.textContent = "Pick who it's split between");
     const splitBetween = trip.people.map((p) => p.id).filter((pid) => form.split.has(pid));
     if (existing) {
-      Object.assign(existing, { amount: form.amount, what, paidBy: form.paidBy, splitBetween });
+      await DB.updateExpense(id, { id: existing.id, amount: form.amount, what, paidBy: form.paidBy, splitBetween });
     } else {
-      trip.expenses.push({
-        id: uid(8), what, amount: form.amount, paidBy: form.paidBy, splitBetween,
-        date: todayISO(), createdAt: new Date().toISOString(),
-      });
+      await DB.addExpense(id, { id: uid(8), what, amount: form.amount, paidBy: form.paidBy, splitBetween, date: todayISO() });
     }
-    await DB.saveTrip(trip);
     location.replace("#/trip/" + id);
     toast(existing ? "Expense updated" : "Expense saved");
   });
@@ -488,8 +488,7 @@ async function ExpenseForm(id, eid) {
         del.textContent = "Tap again to delete";
         return;
       }
-      trip.expenses = trip.expenses.filter((e) => e.id !== eid);
-      await DB.saveTrip(trip);
+      await DB.deleteExpense(id, eid);
       location.replace("#/trip/" + id);
       toast("Expense deleted");
     });
@@ -580,8 +579,7 @@ async function SettleUp(id) {
     )}`;
 
   async function record(list) {
-    list.forEach((t) => trip.payments.push({ id: uid(8), from: t.from, to: t.to, amount: t.amount, date: todayISO() }));
-    await DB.saveTrip(trip);
+    await DB.addPayments(id, list.map((t) => ({ id: uid(8), from: t.from, to: t.to, amount: t.amount, date: todayISO() })));
     await SettleUp(id);
     toast("Marked as paid");
   }
@@ -589,8 +587,7 @@ async function SettleUp(id) {
   app.querySelectorAll("[data-undo]").forEach(
     (btn) =>
       (btn.onclick = async () => {
-        trip.payments = trip.payments.filter((p) => p.id !== btn.dataset.undo);
-        await DB.saveTrip(trip);
+        await DB.deletePayment(id, btn.dataset.undo);
         await SettleUp(id);
         toast("Payment undone");
       })

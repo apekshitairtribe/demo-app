@@ -14,5 +14,7 @@ Then open http://localhost:8000 in a browser.
 ## Folders
 - `css/` styles · `js/` JavaScript · `docs/` PRD and acceptance checks · `design/` design exports · `tests/` dated test results and screenshots
 
-## Now (version 1)
-Trips are saved in this browser only (localStorage). The share link works on the same phone; sharing between phones comes when the online store (Supabase) is added.
+## Where trips are saved
+Trips are saved online in Supabase, so anyone with a trip's link sees the same trip on their own phone. The page only holds the store's public address and publishable key (`js/config.js`). There are no secrets in this folder. See "What's safe to have in the page" in CLAUDE.md.
+
+The list of "Your trips" and "which person is you" stay on each phone.

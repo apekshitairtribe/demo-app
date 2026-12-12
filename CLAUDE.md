@@ -10,6 +10,8 @@
 
 A phone-friendly web app for group trips: create a trip, share the link, add friends and expenses (split equally), see balances and the simplest "who pays whom". No login. Details in docs/PRD.md.
 
+**Live:** https://demo-app-tau-teal.vercel.app (Vercel). It updates by itself whenever changes are pushed to `main` on GitHub. No other host or deploy step needed.
+
 ## Folder structure (keep it)
 - Top level: `index.html` (the page), `CLAUDE.md`, `README.md` (how to run).
 - `css/`: styles (`styles.css`).
@@ -24,3 +26,10 @@ A phone-friendly web app for group trips: create a trip, share the link, add fri
 - Amounts are whole rupees, no paise.
 - All screens follow design/claude/DESIGN.md and match the screens in design/claude/.
 - Every test run gets a new dated results file in tests/; never overwrite old ones.
+
+## What's safe to have in the page (online store)
+- Trips are saved in Supabase (project "split-with-friends", Mumbai, free plan). `js/config.js` holds its address and its **publishable key**.
+- Both are meant to be public. Anyone can open the page and see them, and that's fine. A publishable key is like a shop's front door: anyone can walk up to it, but the store's own rules decide what they can do once inside.
+- The rules (set in Supabase, not in the page): a request only sees or changes the one trip whose code it sends. Nobody can list all trips. Trips and friends can't be deleted. Bad data (paise, blank names, strangers in a split) is refused.
+- **Never** put the `service_role` / secret key, the database password, or any other secret in any file here. Those skip every rule. If one is ever pasted into a file, tell me straight away so it can be replaced in Supabase.
+- The trip link is the only key. It's long and random, so it can't be guessed, but anyone it's forwarded to gets full access to that trip. This isn't real privacy, so don't store anything sensitive in a trip.
