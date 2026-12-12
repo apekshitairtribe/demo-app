@@ -1,0 +1,11 @@
+# Personal Claude settings
+.claude/
+CLAUDE.local.md
+
+# Secrets (never commit)
+.env
+.env.*
+*.key
+
+# Mac clutter
+.DS_Store
