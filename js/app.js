@@ -68,7 +68,8 @@ function checkName(name, existing) {
 function shareTrip(trip) {
   const url = location.href.split("#")[0] + "#/trip/" + trip.id;
   if (navigator.share) {
-    navigator.share({ title: trip.name, text: `Split expenses for ${trip.name}`, url }).catch(() => {});
+    // One message with the link last, so no words end up stuck after it.
+    navigator.share({ title: trip.name, text: `Split expenses for ${trip.name}: ${url}` }).catch(() => {});
   } else if (navigator.clipboard) {
     navigator.clipboard.writeText(url).then(() => toast("Link copied"), () => toast(url));
   } else {
